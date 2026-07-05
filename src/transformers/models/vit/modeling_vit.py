@@ -278,10 +278,10 @@ class ViTAttention(nn.Module):
         self,
         hidden_states: torch.Tensor,
         **kwargs: Unpack[TransformersKwargs],
-    ) -> torch.Tensor:
-        self_attn_output, _ = self.attention(hidden_states, **kwargs)
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        self_attn_output, attn_weight = self.attention(hidden_states, **kwargs)
         output = self.output(self_attn_output, hidden_states)
-        return output
+        return output, attn_weight if kwargs.get("output_attentions", False) else None
 
 
 class ViTIntermediate(nn.Module):
@@ -329,9 +329,9 @@ class ViTLayer(GradientCheckpointingLayer):
         self,
         hidden_states: torch.Tensor,
         **kwargs: Unpack[TransformersKwargs],
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
         hidden_states_norm = self.layernorm_before(hidden_states)
-        attention_output = self.attention(hidden_states_norm, **kwargs)
+        attention_output, attention_weight = self.attention(hidden_states_norm, **kwargs)
 
         # first residual connection
         hidden_states = attention_output + hidden_states
@@ -343,7 +343,7 @@ class ViTLayer(GradientCheckpointingLayer):
         # second residual connection is done here
         layer_output = self.output(layer_output, hidden_states)
 
-        return layer_output
+        return (layer_output, attention_weight if kwargs.get("output_attentions", False) else None)
 
 
 class ViTEncoder(nn.Module):
@@ -358,10 +358,16 @@ class ViTEncoder(nn.Module):
         hidden_states: torch.Tensor,
         **kwargs: Unpack[TransformersKwargs],
     ) -> BaseModelOutput:
-        for layer_module in self.layer:
-            hidden_states = layer_module(hidden_states, **kwargs)
+        attentions = []
 
-        return BaseModelOutput(last_hidden_state=hidden_states)
+        for layer_module in self.layer:
+            hidden_states, attention_weight = layer_module(hidden_states, **kwargs)
+            attentions.append(attention_weight)
+
+        return BaseModelOutput(
+            last_hidden_state=hidden_states,
+            attentions=tuple(attentions) if kwargs.get("output_attentions", False) else None,
+        )
 
 
 @auto_docstring
@@ -449,13 +455,16 @@ class ViTModel(ViTPreTrainedModel):
             pixel_values, bool_masked_pos=bool_masked_pos, interpolate_pos_encoding=interpolate_pos_encoding
         )
 
-        encoder_outputs: BaseModelOutput = self.encoder(embedding_output)
+        encoder_outputs: BaseModelOutput = self.encoder(embedding_output, **kwargs)
 
         sequence_output = encoder_outputs.last_hidden_state
         sequence_output = self.layernorm(sequence_output)
         pooled_output = self.pooler(sequence_output) if self.pooler is not None else None
+        attentions = encoder_outputs.attentions
 
-        return BaseModelOutputWithPooling(last_hidden_state=sequence_output, pooler_output=pooled_output)
+        return BaseModelOutputWithPooling(
+            last_hidden_state=sequence_output, pooler_output=pooled_output, attentions=attentions
+        )
 
 
 class ViTPooler(nn.Module):
