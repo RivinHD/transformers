@@ -185,8 +185,12 @@ def maybe_install_capturing_hooks(model: PreTrainedModel) -> None:
     case.
     Note that this is thread-safe, in case 2 (or more) threads want to install them concurrently.
     """
+    import torch
+
     # First check
-    if getattr(model, "_output_capturing_hooks_installed", False):
+    if getattr(model, "_output_capturing_hooks_installed", False) or (
+        hasattr(torch, "_dynamo") and torch._dynamo.is_compiling()
+    ):
         return
 
     with _hook_installation_lock:
