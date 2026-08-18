@@ -279,7 +279,7 @@ class ViTAttention(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         self_attn_output, attn_weight = self.attention(hidden_states, **kwargs)
         output = self.output(self_attn_output, hidden_states)
-        return output, attn_weight if kwargs.get("output_attentions", False) else None
+        return output, attn_weight if kwargs.get("return_attention", False) else None
 
 
 class ViTIntermediate(nn.Module):
@@ -341,7 +341,7 @@ class ViTLayer(GradientCheckpointingLayer):
         # second residual connection is done here
         layer_output = self.output(layer_output, hidden_states)
 
-        return (layer_output, attention_weight if kwargs.get("output_attentions", False) else None)
+        return (layer_output, attention_weight if kwargs.get("return_attention", False) else None)
 
 
 class ViTEncoder(nn.Module):
@@ -364,7 +364,7 @@ class ViTEncoder(nn.Module):
 
         return BaseModelOutput(
             last_hidden_state=hidden_states,
-            attentions=tuple(attentions) if kwargs.get("output_attentions", False) else None,
+            attentions=tuple(attentions) if kwargs.get("eturn_attention", False) else None,
         )
 
 
