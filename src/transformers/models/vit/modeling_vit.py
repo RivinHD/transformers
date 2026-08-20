@@ -364,7 +364,7 @@ class ViTEncoder(nn.Module):
 
         return BaseModelOutput(
             last_hidden_state=hidden_states,
-            attentions=tuple(attentions) if kwargs.get("eturn_attention", False) else None,
+            attentions=tuple(attentions) if kwargs.get("return_attention", False) else None,
         )
 
 
